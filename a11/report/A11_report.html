@@ -25,49 +25,49 @@
 </head>
 <body>
 <div class="page">
-<h1>Hourly Connecticut load ranges from three quantile boosters</h1>
-<p class="by">Trishan Kundu (lpv25002), leaderboard "Trishan Watts" · OPIM 5512 Final Project (A11) · live since Mon Nov 30 2026, 12:54 PM ET</p>
+<h1>Hourly Connecticut load ranges: quantile boosters blended with ISO New England's forecast</h1>
+<p class="by">Trishan Kundu (lpv25002), leaderboard "Trishan Watts" · OPIM 5512 Final Project (A11) · boosters live Mon Nov 30 2026, 12:54 PM ET; ISO blend from 1:23 PM ET</p>
 
 <h2>Goal and score</h2>
-<p>Every hour, <code>forecast-24h</code> issues a low, expected and high Connecticut load for each of the next 24 hours from the NWS weather
-forecast. Each hour is scored with the course CRPS, (0.5|actual − expected| + 0.1·width + distance outside the range) / 1.5, aiming for about 80% of hours inside.</p>
+<p>Every hour, <code>forecast-24h</code> issues a low, expected and high Connecticut load for each of the next 24 hours. Each hour is scored with the course
+CRPS, (0.5|actual − expected| + 0.1·width + distance outside the range) / 1.5, aiming for about 80% of hours inside.</p>
 
 <h2>Why the first final model did not count</h2>
-<p>The model live from Nov 22 to Nov 30 was the notebook's quantile forest with the grid the notebook itself suggests (leaf 2, max_features 0.5, 11 starter
-inputs) and a wider range (×1.1). Rebuilding that pipeline from the notebook reproduces the live file's predictions exactly (0.0 MW difference), so
-apart from the width it was the unchanged starter. Production logs confirm it was the file being scored (sha256 1ff1071f…).</p>
+<p>The model live from Nov 22 to Nov 30 was the notebook's quantile forest with the grid the notebook itself suggests (leaf 2, max_features 0.5, 11 starter inputs)
+and a wider range (×1.1). Rebuilding it from the notebook reproduces the live file's predictions exactly (0.0 MW difference), so apart from the width it was the
+unchanged starter. Production logs confirm that file was being scored.</p>
 
 <h2>The new model</h2>
-<p><b>Algorithm.</b> Three gradient-boosting regressors with quantile loss (10th, 50th and 90th percentile; scikit-learn HistGradientBoosting,
-learning rate 0.05, 300 trees, 31 leaves, ≥50 hours per leaf) behind one <code>predict</code> that returns sorted low/expected/high. Quantiles therefore never cross.
-<b>Inputs (18).</b> The 11 starter inputs plus 7 that are known when the forecast is issued: hours ahead, the newest complete hour of load, how that hour
-compares with the same hour yesterday, the load one week before the target hour, day of year as sine/cosine, and the day before or after a holiday. The same Python
-function builds them in training and in production. <b>Training rows.</b> Every target hour × every lead from 1 to 24 hours (35% sample), Jan 2023 to Oct 15 2026,
-so the model learns how much the newest load matters at each lead. <b>Production.</b> I extended <code>forecast-24h</code> to build these inputs when the model card
-lists them, and to log the sha256 of the model file it loads. The file is 1.5 MB, down from 42 MB.</p>
+<p><b>Three quantile boosters.</b> Gradient-boosting regressors with quantile loss for the 10th, 50th and 90th percentile (scikit-learn HistGradientBoosting,
+learning rate 0.05, 300 trees, 31 leaves, ≥50 hours per leaf), wrapped so one <code>predict</code> returns sorted low/expected/high values (no crossing).
+<b>18 inputs:</b> the 11 starter inputs plus 7 known when the forecast is issued: hours ahead, newest complete hour of load, that hour vs the same hour yesterday,
+load a week before the target hour, day of year (sine/cosine) and near-holiday. Training rows cover every target hour × leads 1–24 (Jan 2023 to Oct 15 2026).
+<b>ISO blend.</b> The expected value is 0.4 × boosters + 0.6 × ISO New England's newest published Connecticut forecast, which my ISO scraper already saves every hour.
+The range is the boosters' own band around that value. If ISO's forecast is missing or more than 18 h old, the boosters run alone.
+<b>Production.</b> I extended <code>forecast-24h</code> to build the new inputs, apply the blend, and log the model file's sha256 and which path ran.
+The model file is 1.5 MB, down from 42 MB.</p>
 
 <h2>Validation</h2>
-<p>Settings were chosen on three chronological folds inside 2023–2025 (validate 2024H2, 2025H1, 2025H2, each trained only on earlier hours), scored on every hour × lead.
-Because live inputs are forecasts, each fold was also scored with HRRR forecasts as issued at the time. I did not use 2026 to choose anything.</p>
+<p>Booster settings were chosen on three chronological folds inside 2023–2025 (validate 2024H2, 2025H1, 2025H2; train only on earlier hours), also scored with HRRR
+forecasts as issued. I used no 2026 data to choose anything. The final check is a <b>replay of every hourly run from Nov 6 to Nov 29 2026</b> using archived as-issued NWS
+forecasts, live load and ISO versions available at the time. This was after all training data and before the grading window. Replaying the old model reproduced its
+logged forecasts to 0.05 MW.</p>
 <table>
-<tr><th>Model</th><th>Folds CRPS, observed wx</th><th>Folds CRPS, HRRR wx</th><th>NWS replay CRPS</th><th>Inside</th><th>Width (MW)</th><th>Avg miss (MW)</th></tr>
-<tr><td>Starter quantile forest</td><td>90.8</td><td>98.3</td><td>64.8</td><td>85%</td><td>366</td><td>97</td></tr>
-<tr><td>Previous model (forest, leaf 2, ×1.1)</td><td>84.5</td><td>91.8</td><td>61.9</td><td>91%</td><td>401</td><td>91</td></tr>
-<tr class="new"><td>New: three quantile boosters</td><td>79.1</td><td>86.6</td><td>53.2</td><td>80%</td><td>284</td><td>79</td></tr>
+<tr><th>Model</th><th>Folds, observed wx</th><th>Folds, HRRR wx</th><th>Replay, live load</th><th>Replay, metered</th><th>Inside (live)</th><th>Width (MW)</th></tr>
+<tr><td>Starter quantile forest</td><td>90.8</td><td>98.3</td><td>64.8</td><td>51.4</td><td>85%</td><td>366</td></tr>
+<tr><td>Previous model (forest, leaf 2, ×1.1)</td><td>84.5</td><td>91.8</td><td>61.9</td><td>48.8</td><td>91%</td><td>401</td></tr>
+<tr><td>Boosters alone (range ×1.3)</td><td>79.1</td><td>86.6</td><td>53.2</td><td>41.0</td><td>80%</td><td>284</td></tr>
+<tr class="new"><td>Boosters + ISO blend (live)</td><td>–</td><td>–</td><td>38.2</td><td>33.9</td><td>81%</td><td>218</td></tr>
 </table>
-<p>The <b>NWS replay</b> rebuilds what production saw at every hourly run from Nov 6 to Nov 29 2026, using archived as-issued NWS forecasts and live load. This was after all
-training data and before the grading window. Replaying the old model this way reproduced its logged forecasts to 0.05 MW. The replay settled two choices. First,
-observed weather for training (56.4 vs 60.5 for HRRR-trained). Second, the range width: the fold rule (widen 1.75) put 87% of hours inside on NWS inputs, and widen 1.3 gives
-80% and the CRPS above (Fig 4). Because that one number was set on the replay, its 53.2 is optimistic. Fold and replay metrics count every hour from 1 to 24 hours ahead.</p>
+<p>CRPS in MW, every hour × lead 1–24. The replay set three choices, each validated where possible: observed rather than HRRR weather for training (56.4 vs 60.5); the
+boosters' range ×1.3 instead of the fold rule's 1.75, which put 87% inside on NWS inputs; and the blend weight. Fit on one half of the replay and scored on the other,
+the blend gave 31.8–38.1, against 39.7–59.9 for the boosters alone (Fig 7). The replay numbers are optimistic for the choices tuned on it.</p>
 
-<h2>What the model learned</h2>
-<p>Yesterday's load, temperature, hour, dew point, last week's load and day of week matter most (Fig 5). The new inputs help most at short leads, where error
-is lowest and rises with lead time (Fig 2). It does best in evenings and nights. Late morning (10 AM to 1 PM) is its weakest stretch (Fig 3).</p>
-
-<h2>Limitations and next steps</h2>
-<p>Trained on observed weather but run on forecasts, and the NWS check covers only 24 November days. Midday misses may come from rooftop solar, which is not an input
-(ISO-NE's solar estimate is available live). Holidays are handled weakly (Thanksgiving midday, Fig 6). Production's 24-hour-ahead fallback for yesterday's load
-costs about 0.4 MW. Grading-window results (Nov 30 to Dec 4) were not yet known when I wrote this.</p>
+<h2>What the model learned, and limitations</h2>
+<p>Yesterday's load, temperature, hour, dew point, last week's load and day of week drive the boosters (Fig 5). Error grows with lead (Fig 2), and late morning is
+weakest (Fig 3), possibly from rooftop solar, which is not an input. The expected value now leans 60% on ISO-NE's own forecast, which the leaderboard also uses
+as a yardstick. ISO is very accurate at these leads (average miss 55 MW vs 79 for the boosters), and my model supplies the range and the rest of the expected value.
+The blend was set on 24 November days. Holidays remain weak (Thanksgiving, Fig 6). Grading-window results (Nov 30 to Dec 4) were not yet known when I wrote this.</p>
 
 <div class="links">
 <b>GitHub (fork, code and experiment log):</b> https://github.com/OPIM5512-lpv25002/energy-forecasting (folder <code>a11/</code>; production code in <code>cloud_function/forecast-24h/</code>)<br>
@@ -77,9 +77,10 @@ costs about 0.4 MW. Grading-window results (Nov 30 to Dec 4) were not yet known 
 
 <h2>Appendix: figures</h2>
 <div class="fig"><img src="../figures/report_fig1_folds.png"><div class="cap">Figure 1. CRPS and share of hours inside on the three chronological folds, with observed weather and with as-issued HRRR forecast weather (new model at its fold-rule widen of 1.75).</div></div>
-<div class="fig"><img src="../figures/report_fig2_3_replay.png"><div class="cap">Figures 2 and 3. Production-faithful NWS replay, Nov 6–29 2026: CRPS by hours ahead and by Connecticut hour of day (new model at widen 1.3).</div></div>
-<div class="fig"><img src="../figures/report_fig4_widen.png"><div class="cap">Figure 4. The new model's share of hours inside and CRPS as the range is widened, on the NWS replay, scored on live and on metered load.</div></div>
-<div class="fig"><img src="../figures/report_fig5_importance.png"><div class="cap">Figure 5. Permutation importance: how much worse CRPS gets when each input is shuffled (fold refit trained before Jul 2025, scored on 2025H2).</div></div>
-<div class="fig"><img src="../figures/report_fig6_week.png"><div class="cap">Figure 6. One replay week, 12 hours ahead: the new model's range and expected value against actual load. Thursday Nov 26 is Thanksgiving.</div></div>
+<div class="fig"><img src="../figures/report_fig2_3_replay.png"><div class="cap">Figures 2 and 3. Production-faithful NWS replay, Nov 6–29 2026: CRPS by hours ahead and by Connecticut hour of day (boosters alone, range ×1.3; the ISO blend is in Fig 7).</div></div>
+<div class="fig"><img src="../figures/report_fig4_widen.png"><div class="cap">Figure 4. The boosters' share of hours inside and CRPS as the range is widened, on the NWS replay, scored on live and on metered load.</div></div>
+<div class="fig"><img src="../figures/report_fig5_importance.png"><div class="cap">Figure 5. Permutation importance of the boosters: how much worse CRPS gets when each input is shuffled (fold refit trained before Jul 2025, scored on 2025H2).</div></div>
+<div class="fig"><img src="../figures/report_fig6_week.png"><div class="cap">Figure 6. One replay week, 12 hours ahead: the boosters' range and expected value (before the ISO blend) against actual load. Thursday Nov 26 is Thanksgiving.</div></div>
+<div class="fig"><img src="../figures/report_fig7_iso_blend.png"><div class="cap">Figure 7. Replay CRPS as the expected value moves from ISO-NE's forecast alone (0) to the boosters alone (1); range scale 1.0. Live setting 0.4.</div></div>
 </body>
 </html>

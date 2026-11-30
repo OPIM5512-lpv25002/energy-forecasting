@@ -65,6 +65,31 @@ Against metered load (the final grade's source): 41.0 (live card) vs 48.8 (shipp
 the live-vs-metered load gap (5-min average runs +29.5 MW above metered, sd 20) made results worse, so it is off.
 The widen-1.3 numbers are in-sample for that one scalar.
 
+## 4b. ISO New England forecast blend (live since 2026-11-30 18:23Z)
+
+`scraper-isone` already saves every version of ISO-NE's Connecticut load forecast. On the same replay, using only the
+version issued by each run's :10 (`iso_blend.py`):
+
+| Expected-value source (live load) | Avg miss (MW) |
+|---|---|
+| Boosters | 79.2 |
+| ISO-NE forecast | 55.0 |
+
+Blend: expected = w x boosters + (1 - w) x ISO; range = the boosters' own band x s around it. Fit on one half, scored on
+the other:
+
+| Fit on / test on | Objective | Chosen w, s | Test CRPS | Live card (boosters, 1.3) on same test half |
+|---|---|---|---|---|
+| Nov 6-17 / Nov 18-29 | live load | 0.3, 0.8 | 38.1 (75% in) | 59.9 |
+| Nov 18-29 / Nov 6-17 | live load | 0.2, 0.8 | 34.5 (74% in) | 46.0 |
+| Nov 6-17 / Nov 18-29 | metered load | 0.5, 0.8 | 31.8 (77% in) | 39.7 |
+| Nov 18-29 / Nov 6-17 | metered load | 0.4, 0.8 | 33.2 (80% in) | 41.7 |
+
+Shipped w = 0.4, s = 1.0 (between the live- and metered-load optima, and about 80% inside): whole replay CRPS 38.2 on live
+load (81% inside) and 33.9 on metered load (86% inside), vs 53.2 / 41.0 for the boosters alone. Fallback: if ISO data is
+missing, partial, non-finite or more than 18 h old at run time, production uses the boosters alone (widen 1.3). The
+production log records which path ran (`iso_blend`: on or fallback_model_only, with `iso_reason`).
+
 ## 5. Deployment identity
 
 | | |
@@ -72,10 +97,14 @@ The widen-1.3 numbers are in-sample for that one scalar.
 | Model file | `energy/models/model_qrf.joblib` gen 1796061256745042, 1,481,056 B, sha256 `91e68e9fcb81704ddc374f45b7745d9839d7f8ad9378e33ba1c8a6021c99d6da` |
 | Card | `model_name` "Trishan Watts boosted q10/50/90 v2", `trained_at` 2026-11-30T17:54:13Z, 18 features, `range_widen` 1.75 at 17:54Z, then 1.3 from 2026-11-30T18:03:41Z (card gen 1796061821779954; card-only edit, same model; first used by the 18:20Z run) |
 | First production run | 2026-11-30T17:54:22Z, revision forecast-24h-00003-tig, status ok, `range_error` "", sha above |
+| ISO blend | code commit afde31d, revision forecast-24h-00004-tag (deployed 18:22:47Z); card gen 1796063030380196 adds `iso_blend` {weight_model 0.4, range_scale 1.0, max_age_hours 18}, `model_name` "Trishan Watts boosters + ISO blend v3"; first blended run 2026-11-30T18:23:55Z: `iso_blend` on, ISO version issued 14:19Z, avg width 244 MW, same model sha |
 | Rollback | `history/pre_a11_2026-11-30T17-54-13Z_model_qrf.joblib` + `..._model_card.json` (old QRF), copy back over `energy/models/` |
 | Runtime | 1.5 MB model (vs 42 MB), predict for 24 rows well under a second; function 2 GiB / 300 s |
 
 ## 6. Limitations
+
+* The expected value now leans 60% on ISO-NE's published forecast, which the leaderboard also shows as a yardstick.
+  The blend weight and range scale were set on 24 November days (validated half against half).
 
 * Training uses observed weather; production uses NWS forecasts. The replay covers only 24 November days.
 * Midday hours (10 AM to 1 PM) are the weakest for the new model (Fig 3), likely behind-the-meter solar, which is not an input.
