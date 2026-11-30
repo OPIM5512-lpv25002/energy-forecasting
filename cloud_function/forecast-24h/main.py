@@ -66,6 +66,7 @@ POOL_QUANTILES = [0.025, 0.075, 0.125, 0.175, 0.225, 0.275, 0.325, 0.375, 0.425,
                   0.775, 0.825, 0.875, 0.925, 0.975]
 WEATHER_KEY = f"{ENERGY_PREFIX}/datasets/bdl_weather_forecast_master.csv"
 LOAD_KEY = f"{ENERGY_PREFIX}/datasets/ct_load_5min_hourly_master.csv"
+ISO_FORECAST_KEY = f"{ENERGY_PREFIX}/datasets/isone_ct_forecast_master.csv"   # scraper-isone, every version ISO publishes
 LATEST_KEY = f"{ENERGY_PREFIX}/forecasts/latest.csv"
 HISTORY_PREFIX = f"{ENERGY_PREFIX}/forecasts/history"
 MASTER_KEY = f"{ENERGY_PREFIX}/datasets/forecasts_master.csv"
@@ -207,6 +208,50 @@ def forest_range(bucket, card, X):
     return low, expected, high
 
 
+def iso_blend(bucket, card, targets, this_hour, low, expected, high):
+    """A11: blend the model's expected value with ISO New England's newest published Connecticut forecast.
+
+    card["iso_blend"] = {"weight_model": w, "range_scale": s, "max_age_hours": h}
+      center = w * model expected + (1 - w) * ISO forecast
+      low/high = center -/+ s x the model's own (unwidened) distance from its expected value
+    Only ISO versions issued by this_hour + 10 min are used (the :15 scraper has saved them before the :20 run).
+    Missing, partial or stale ISO data -> the model-only forecast (card range_widen) is returned unchanged.
+    Returns (low, expected, high, info)."""
+    cfg = card.get("iso_blend") or {}
+    if not cfg:
+        return low, expected, high, {}
+    info = {"iso_blend": "fallback_model_only"}
+    iso = read_csv(bucket, ISO_FORECAST_KEY)
+    if iso is None or len(iso) == 0:
+        info["iso_reason"] = "no ISO forecast file"
+        return low, expected, high, info
+    iso["issued_at_utc"] = pd.to_datetime(iso["issued_at_utc"], utc=True)
+    iso["target_hour_utc"] = pd.to_datetime(iso["target_hour_utc"], utc=True)
+    cutoff = pd.Timestamp(this_hour) + pd.Timedelta(minutes=10)
+    iso = iso[iso["issued_at_utc"] <= cutoff].dropna(subset=["isone_forecast_mw"])
+    newest = iso.sort_values(["target_hour_utc", "issued_at_utc"]).drop_duplicates("target_hour_utc", keep="last")
+    newest = newest.set_index("target_hour_utc").reindex(targets)
+    if newest["isone_forecast_mw"].isna().any():
+        info["iso_reason"] = "ISO forecast does not cover all target hours"
+        return low, expected, high, info
+    age_h = float(((pd.Timestamp(this_hour) - newest["issued_at_utc"]) / pd.Timedelta(hours=1)).max())
+    if age_h > float(cfg.get("max_age_hours", 18)):
+        info["iso_reason"] = f"ISO forecast too old ({age_h:.1f} h)"
+        return low, expected, high, info
+    w = float(cfg["weight_model"])
+    s = float(cfg["range_scale"]) / float(card.get("range_widen", 1.0))   # model band arrives already widened
+    iso_mw = newest["isone_forecast_mw"].to_numpy(dtype=float)
+    center = w * expected + (1 - w) * iso_mw
+    new_low = center - s * (expected - low)
+    new_high = center + s * (high - expected)
+    if not (np.isfinite(new_low).all() and np.isfinite(new_high).all()):
+        info["iso_reason"] = "non-finite blend"
+        return low, expected, high, info
+    info = {"iso_blend": "on", "iso_weight_model": w, "iso_max_age_hours": round(age_h, 1),
+            "iso_newest_issued_utc": newest["issued_at_utc"].max().isoformat()}
+    return np.minimum(new_low, center), center, np.maximum(new_high, center), info
+
+
 def pooled_range(bucket, card, targets, load, nws_weather, now):
     """Lab 6C: the quantile forest's 20 percentiles (2.5%, 7.5%, ..., 97.5%) for every HRRR run that covers an hour, pooled
     into one pile per hour; low, expected and high are the 10th, 50th and 90th percentile of the pile ("hazen": each
@@ -315,6 +360,11 @@ def run_once(dry_run: bool = False) -> dict:
             low, model_expected, high = forest_range(bucket, card, X)
             preds = model_expected             # the expected value is the model's middle column (its median)
             range_method = str(card.get("range_method"))
+            try:                               # A11: optional ISO blend; any problem keeps the model-only forecast
+                low, preds, high, iso_info = iso_blend(bucket, card, targets, this_hour, low, preds, high)
+            except Exception as iso_err:
+                iso_info = {"iso_blend": "fallback_model_only", "iso_reason": "error: " + str(iso_err)[:200]}
+            pool_info.update(iso_info)
         elif str(card.get("range_method", "none")) == "hrrr_qrf_pooled":
             low, pooled_expected, high, pool_info = pooled_range(bucket, card, targets, load, weather, now)
             preds = pooled_expected            # the expected value is the middle of the pooled pile

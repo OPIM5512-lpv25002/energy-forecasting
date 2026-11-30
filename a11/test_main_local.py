@@ -11,7 +11,7 @@ class FixedNow(datetime):
     """Pin the issue time to the last hour the archived data_live/ files cover (2026-11-30 17:20 UTC)."""
     @classmethod
     def now(cls, tz=None):
-        return datetime(2026, 11, 30, 17, 20, tzinfo=timezone.utc)
+        return datetime.fromisoformat(os.environ.get("FAKE_NOW", "2026-11-30T17:20:00+00:00"))
 
 
 main.datetime = FixedNow
@@ -33,6 +33,8 @@ def store(card_path, model_path):
           "energy/models/model_qrf.joblib": open(model_path, "rb").read(),
           "energy/datasets/bdl_weather_forecast_master.csv": open(a + "bdl_weather_forecast_master.csv", "rb").read(),
           "energy/datasets/ct_load_5min_hourly_master.csv": open(a + "ct_load_5min_hourly_master.csv", "rb").read()}
+    if os.environ.get("NO_ISO") != "1":
+        st["energy/datasets/isone_ct_forecast_master.csv"] = open(a + "isone_ct_forecast_master.csv", "rb").read()
     return st
 
 class Dummy:   # stand-in for the Lab 5 model.joblib (only its expected value is used when range fails)
@@ -49,6 +51,8 @@ for card, model in [(sys.argv[1], sys.argv[2])]:
     r = main.run_once(dry_run=False)
     print(json.dumps(r)[:900])
     out = pd.read_csv(io.BytesIO(st["energy/forecasts/latest.csv"]))
+    if os.environ.get("OUT_CSV"):
+        out.to_csv(os.environ["OUT_CSV"], index=False)
     q = out[["predicted_low_mw", "predicted_load_mw", "predicted_high_mw"]].to_numpy()
     print("rows", len(out), "finite", bool(np.isfinite(q).all()), "ordered", bool((q[:, 0] <= q[:, 1]).all() and (q[:, 1] <= q[:, 2]).all()),
           "methods", out.range_method.unique().tolist())

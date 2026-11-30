@@ -1,0 +1,61 @@
+{
+ "model_type": "QuantileTriple: HistGradientBoostingRegressor(loss=quantile) x3 (q0.1, q0.5, q0.9)",
+ "model_name": "Trishan Watts boosted q10/50/90 v2",
+ "notebook": "Final project: fit your range model",
+ "range_method": "range_model",
+ "range_quantiles": [
+  0.1,
+  0.9
+ ],
+ "range_widen": 1.3,
+ "weather_in_production": "NWS forecast (scraper-weather-forecast)",
+ "trained_on": "Bradley station observations + Connecticut load, every (hour, lead 1-24) pair",
+ "best_params": {
+  "lr": "0.05",
+  "iter": "300",
+  "leaves": "31",
+  "msl": "50"
+ },
+ "features": [
+  "hour",
+  "day_of_week",
+  "month",
+  "is_weekend",
+  "is_holiday",
+  "temp_f",
+  "dewpoint_f",
+  "rel_humidity_pct",
+  "wind_speed_mph",
+  "cloud_cover_pct",
+  "load_yesterday_mw",
+  "lead_hours",
+  "load_last_mw",
+  "load_last_vs_yday",
+  "load_lastweek_mw",
+  "doy_sin",
+  "doy_cos",
+  "near_holiday"
+ ],
+ "train_period": "2023-01-09 to 2026-10-15 (UTC target hours)",
+ "validation": {
+  "folds": "chronological 2024H2, 2025H1, 2025H2 (expanding window), every hour x lead 1-24",
+  "fold_crps_mw_hrrr_asissued_weather_widen1.75": 86.6,
+  "fold_coverage_pct_hrrr": 80.6,
+  "fold_crps_mw_observed_weather": 79.1,
+  "baseline_tuned_qrf_fold_crps_hrrr": 91.5,
+  "baseline_starter_qrf_fold_crps_hrrr": 98.3,
+  "nws_replay_nov6_29_crps_live_load": 56.4,
+  "nws_replay_coverage_pct": 87.2,
+  "nws_replay_live_qrf_crps": 61.9
+ },
+ "artifact_sha256": "91e68e9fcb81704ddc374f45b7745d9839d7f8ad9378e33ba1c8a6021c99d6da",
+ "code": "github.com/OPIM5512-lpv25002/energy-forecasting (forecast-24h + range_models.py)",
+ "sklearn_version": "1.6.1",
+ "trained_at": "2026-11-30T17:54:13Z",
+ "range_widen_note": "2026-11-30: 1.75 (lowest CRPS with >=80% inside on HRRR-weather folds) ran 87% inside on a production-faithful NWS replay Nov 6-29 (live load); 1.3 gives 80.1% inside and CRPS 53.2 vs 56.4 there. Card-only change (notebook Part 8), same model file.",
+ "iso_blend": {
+  "weight_model": 0.4,
+  "range_scale": 1.0,
+  "max_age_hours": 18
+ }
+}
