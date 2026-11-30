@@ -26,6 +26,13 @@
 # No model yet? It politely does nothing ("status": "no_model"). No ISO-NE data yet? "status": "no_load_data".
 # HTTP entrypoint: forecast_24h_http
 
+#
+# A11 (lpv25002): range_models.py ships next to this file. It holds issue_features() (inputs known at issue time:
+# lead, newest complete load, last week's load, cyclic day of year, near-holiday) and QuantileTriple (three quantile
+# boosters behind one predict -> low, expected, high). A model card whose "features" list names any ISSUE_FEATURES gets
+# them; older cards (the 11 FEATURES only) run exactly as before.
+
+import hashlib
 import io
 import json
 import logging
@@ -38,6 +45,8 @@ import numpy as np
 import pandas as pd
 from google.cloud import storage
 from pandas.tseries.holiday import USFederalHolidayCalendar
+
+from range_models import ISSUE_FEATURES, issue_features  # noqa: F401  (also lets joblib unpickle QuantileTriple)
 
 PROJECT_ID = os.getenv("PROJECT_ID", "")
 GCS_BUCKET = os.getenv("GCS_BUCKET", "")
@@ -179,10 +188,15 @@ def forest_range(bucket, card, X):
     Returns (low, expected, high)."""
     if not bucket.blob(QRF_MODEL_KEY).exists():
         raise ValueError("Your model card says " + str(card.get("range_method")) + ", but energy/models/model_qrf.joblib is missing.")
-    model = joblib.load(io.BytesIO(bucket.blob(QRF_MODEL_KEY).download_as_bytes()))
-    q = np.asarray(model.predict(X[FEATURES]), dtype=float)
+    blob_bytes = bucket.blob(QRF_MODEL_KEY).download_as_bytes()
+    card["_loaded_sha256"] = hashlib.sha256(blob_bytes).hexdigest()     # proof of which file production used
+    model = joblib.load(io.BytesIO(blob_bytes))
+    cols = list(card.get("features", FEATURES))
+    q = np.asarray(model.predict(X[cols]), dtype=float)
     if q.ndim != 2 or q.shape[1] != 3:
-        q = np.asarray(model.predict(X[FEATURES], quantiles=[0.1, 0.5, 0.9]), dtype=float)
+        q = np.asarray(model.predict(X[cols], quantiles=[0.1, 0.5, 0.9]), dtype=float)
+    if not np.isfinite(q).all():
+        raise ValueError("range model returned non-finite values")
     q = np.sort(q, axis=1)
     low = q[:, 0]
     expected = q[:, 1]
@@ -265,6 +279,8 @@ def run_once(dry_run: bool = False) -> dict:
                 "repository secrets, re-run 'Deploy scraper-isone', and wait for its next run (:15)."}
     load_table["hour_utc"] = pd.to_datetime(load_table["hour_utc"], utc=True)
     load = load_table.set_index("hour_utc")["load_mw_5min_avg"].sort_index()
+    # A11: the live five-minute load runs above the metered hourly load the model trained on; the card may align it
+    load = load + float(card.get("load_input_offset_mw", 0.0))
 
     now = datetime.now(timezone.utc)
     this_hour = pd.Timestamp(now).floor("h")
@@ -279,6 +295,17 @@ def run_once(dry_run: bool = False) -> dict:
     X["load_yesterday_mw"] = X["load_yesterday_mw"].fillna(float(load.iloc[-1]))
     if X[WEATHER].isna().any().any():
         return {"status": "no_weather_data", "message": "The weather forecast does not cover the next 24 hours yet."}
+
+    # A11: inputs known at issue time, only if the model card asks for them (same function as training)
+    filled_issue = 0
+    last_hour = min(this_hour - pd.Timedelta(hours=1), load.index.max())
+    if any(c in ISSUE_FEATURES for c in card.get("features", [])):
+        extra = issue_features(targets, this_hour, load, last_hour_utc=last_hour)
+        filled_issue = int(extra.isna().sum().sum())
+        extra["load_last_mw"] = extra["load_last_mw"].fillna(float(load.iloc[-1]))
+        extra["load_last_vs_yday"] = extra["load_last_vs_yday"].fillna(0.0)
+        extra["load_lastweek_mw"] = extra["load_lastweek_mw"].fillna(X["load_yesterday_mw"])
+        X = pd.concat([X, extra], axis=1)
 
     preds = model.predict(X[FEATURES])
     range_error = ""
@@ -316,7 +343,10 @@ def run_once(dry_run: bool = False) -> dict:
                "range_method": range_method,
                "avg_range_width_mw": None if low is None or np.isnan(low).all() else round(float(np.mean(high - low)), 1),
                "range_error": range_error,
-               "filled_weather_values": filled_weather, "filled_load_values": filled_load}
+               "filled_weather_values": filled_weather, "filled_load_values": filled_load,
+               "model_name": str(card.get("model_name", "")), "model_type": str(card.get("model_type", "")),
+               "range_model_sha256": card.get("_loaded_sha256", ""), "n_model_inputs": len(card.get("features", FEATURES)),
+               "load_last_hour_utc": last_hour.isoformat(), "filled_issue_values": filled_issue}
     summary.update(pool_info)
     if dry_run:
         summary["dry_run"] = True
@@ -337,7 +367,7 @@ def forecast_24h_http(request):
     try:
         body = request.get_json(silent=True) or {}
         result = run_once(dry_run=bool(body.get("dry_run", False)))
-        logging.info(json.dumps(result)[:500])
+        print(json.dumps(result), flush=True)       # stdout reaches Cloud Logging (logging.info did not)
         return (json.dumps(result), 200, {"Content-Type": "application/json"})
     except Exception as e:
         logging.error("Error: %s\n%s", e, traceback.format_exc())
