@@ -1,0 +1,74 @@
+{
+ "fold_qrf_starter_obs": {
+  "crps": 90.8,
+  "coverage": 80.6,
+  "width": 460.3,
+  "mae": 141.1
+ },
+ "fold_qrf_starter_hrrr": {
+  "crps": 98.3,
+  "coverage": 78.3,
+  "width": 460.8,
+  "mae": 152.0
+ },
+ "fold_qrf_tuned_shipped_obs": {
+  "crps": 84.5,
+  "coverage": 85.3,
+  "width": 493.4,
+  "mae": 129.2
+ },
+ "fold_qrf_tuned_shipped_hrrr": {
+  "crps": 91.8,
+  "coverage": 83.2,
+  "width": 498.4,
+  "mae": 141.3
+ },
+ "fold_hgb_ext_obs_c1_obs": {
+  "crps": 79.1,
+  "coverage": 83.4,
+  "width": 484.2,
+  "mae": 112.7
+ },
+ "fold_hgb_ext_obs_c1_hrrr": {
+  "crps": 86.6,
+  "coverage": 80.6,
+  "width": 483.7,
+  "mae": 126.0
+ },
+ "replay_new_live": {
+  "crps": 53.2,
+  "coverage": 80.1,
+  "width": 283.5,
+  "mae": 79.2
+ },
+ "replay_new_metered": {
+  "crps": 41.0,
+  "coverage": 87.6,
+  "width": 271.8,
+  "mae": 62.1
+ },
+ "replay_qrf_live": {
+  "crps": 61.9,
+  "coverage": 90.5,
+  "width": 401.3,
+  "mae": 90.6
+ },
+ "replay_qrf_metered": {
+  "crps": 48.8,
+  "coverage": 96.3,
+  "width": 384.6,
+  "mae": 66.9
+ },
+ "replay_starter_live": {
+  "crps": 64.8,
+  "coverage": 85.4,
+  "width": 366.2,
+  "mae": 97.3
+ },
+ "replay_starter_metered": {
+  "crps": 51.4,
+  "coverage": 93.4,
+  "width": 355.1,
+  "mae": 77.3
+ }
+}

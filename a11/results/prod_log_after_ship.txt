@@ -1,0 +1,46 @@
+2026-11-30T17:54:22.857233Z forecast-24h-00003-tig
+{
+"avg_range_width_mw": 428.7,
+"filled_issue_values": 0,
+"filled_load_values": 0,
+"filled_weather_values": 0,
+"first_target_utc": "2026-11-30T18:00:00Z",
+"last_target_utc": "2026-12-01T17:00:00Z",
+"latest_key": "energy/forecasts/latest.csv",
+"load_last_hour_utc": "2026-11-30T16:00:00+00:00",
+"master_rows": 18120,
+"max_mw": 3562.6,
+"min_mw": 2406.6,
+"model_name": "Trishan Watts boosted q10/50/90 v2",
+"model_type": "QuantileTriple: HistGradientBoostingRegressor(loss=quantile) x3 (q0.1, q0.5, q0.9)",
+"model_version": "2026-11-30T17:54:13Z",
+"n_model_inputs": 18,
+"newest_load_hour_utc": "2026-11-30T16:00:00+00:00",
+"range_error": "",
+"range_method": "range_model",
+"range_model_sha256": "91e68e9fcb81704ddc374f45b7745d9839d7f8ad9378e33ba1c8a6021c99d6da",
+"status": "ok"
+}
+2026-11-30T17:51:46.069956Z forecast-24h-00003-tig
+{
+"avg_range_width_mw": 421.1,
+"filled_issue_values": 0,
+"filled_load_values": 0,
+"filled_weather_values": 0,
+"first_target_utc": "2026-11-30T18:00:00Z",
+"last_target_utc": "2026-12-01T17:00:00Z",
+"latest_key": "energy/forecasts/latest.csv",
+"load_last_hour_utc": "2026-11-30T16:00:00+00:00",
+"master_rows": 18096,
+"max_mw": 3385,
+"min_mw": 2435,
+"model_name": "Trishan Watts QRF v1",
+"model_type": "RandomForestQuantileRegressor",
+"model_version": "2026-11-23T02:59:30Z",
+"n_model_inputs": 11,
+"newest_load_hour_utc": "2026-11-30T16:00:00+00:00",
+"range_error": "",
+"range_method": "range_model",
+"range_model_sha256": "1ff1071f6e8eb96b74ecba7626751db9bf219dc6ccbd2036e390231b15b77882",
+"status": "ok"
+}

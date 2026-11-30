@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A11 Final Project Report</title>
+<style>
+  @page { size: Letter; margin: 0.5in 0.55in; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.4pt; line-height: 1.32; color: #1d1d1d; margin: 0; }
+  h1 { font-size: 13.5pt; margin: 0 0 2px; }
+  .by { color: #555; margin: 0 0 7px; font-size: 9pt; }
+  h2 { font-size: 10.2pt; margin: 8px 0 2px; color: #174f8f; }
+  p { margin: 0 0 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 3px 0 4px; font-size: 8.6pt; }
+  th, td { border-bottom: 1px solid #ddd; padding: 1.5px 4px; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: #f2f5f9; }
+  tr.new td { font-weight: 600; }
+  .links { margin-top: 7px; padding-top: 5px; border-top: 1px solid #bbb; font-size: 8.8pt; }
+  .page { page-break-after: always; }
+  .fig { page-break-inside: avoid; margin: 0 0 14px; }
+  .fig img { width: 100%; }
+  .cap { font-size: 8.6pt; color: #444; margin-top: 2px; }
+  code { font-size: 8.6pt; }
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Hourly Connecticut load ranges from three quantile boosters</h1>
+<p class="by">Trishan Kundu (lpv25002), leaderboard "Trishan Watts" · OPIM 5512 Final Project (A11) · live since Mon Nov 30 2026, 12:54 PM ET</p>
+
+<h2>Goal and score</h2>
+<p>Every hour, <code>forecast-24h</code> issues a low, expected and high Connecticut load for each of the next 24 hours from the NWS weather
+forecast. Each hour is scored with the course CRPS, (0.5|actual − expected| + 0.1·width + distance outside the range) / 1.5, aiming for about 80% of hours inside.</p>
+
+<h2>Why the first final model did not count</h2>
+<p>The model live from Nov 22 to Nov 30 was the notebook's quantile forest with the grid the notebook itself suggests (leaf 2, max_features 0.5, 11 starter
+inputs) and a wider range (×1.1). Rebuilding that pipeline from the notebook reproduces the live file's predictions exactly (0.0 MW difference), so
+apart from the width it was the unchanged starter. Production logs confirm it was the file being scored (sha256 1ff1071f…).</p>
+
+<h2>The new model</h2>
+<p><b>Algorithm.</b> Three gradient-boosting regressors with quantile loss (10th, 50th and 90th percentile; scikit-learn HistGradientBoosting,
+learning rate 0.05, 300 trees, 31 leaves, ≥50 hours per leaf) behind one <code>predict</code> that returns sorted low/expected/high. Quantiles therefore never cross.
+<b>Inputs (18).</b> The 11 starter inputs plus 7 that are known when the forecast is issued: hours ahead, the newest complete hour of load, how that hour
+compares with the same hour yesterday, the load one week before the target hour, day of year as sine/cosine, and the day before or after a holiday. The same Python
+function builds them in training and in production. <b>Training rows.</b> Every target hour × every lead from 1 to 24 hours (35% sample), Jan 2023 to Oct 15 2026,
+so the model learns how much the newest load matters at each lead. <b>Production.</b> I extended <code>forecast-24h</code> to build these inputs when the model card
+lists them, and to log the sha256 of the model file it loads. The file is 1.5 MB, down from 42 MB.</p>
+
+<h2>Validation</h2>
+<p>Settings were chosen on three chronological folds inside 2023–2025 (validate 2024H2, 2025H1, 2025H2, each trained only on earlier hours), scored on every hour × lead.
+Because live inputs are forecasts, each fold was also scored with HRRR forecasts as issued at the time. I did not use 2026 to choose anything.</p>
+<table>
+<tr><th>Model</th><th>Folds CRPS, observed wx</th><th>Folds CRPS, HRRR wx</th><th>NWS replay CRPS</th><th>Inside</th><th>Width (MW)</th><th>Avg miss (MW)</th></tr>
+<tr><td>Starter quantile forest</td><td>90.8</td><td>98.3</td><td>64.8</td><td>85%</td><td>366</td><td>97</td></tr>
+<tr><td>Previous model (forest, leaf 2, ×1.1)</td><td>84.5</td><td>91.8</td><td>61.9</td><td>91%</td><td>401</td><td>91</td></tr>
+<tr class="new"><td>New: three quantile boosters</td><td>79.1</td><td>86.6</td><td>53.2</td><td>80%</td><td>284</td><td>79</td></tr>
+</table>
+<p>The <b>NWS replay</b> rebuilds what production saw at every hourly run from Nov 6 to Nov 29 2026, using archived as-issued NWS forecasts and live load. This was after all
+training data and before the grading window. Replaying the old model this way reproduced its logged forecasts to 0.05 MW. The replay settled two choices. First,
+observed weather for training (56.4 vs 60.5 for HRRR-trained). Second, the range width: the fold rule (widen 1.75) put 87% of hours inside on NWS inputs, and widen 1.3 gives
+80% and the CRPS above (Fig 4). Because that one number was set on the replay, its 53.2 is optimistic. Fold and replay metrics count every hour from 1 to 24 hours ahead.</p>
+
+<h2>What the model learned</h2>
+<p>Yesterday's load, temperature, hour, dew point, last week's load and day of week matter most (Fig 5). The new inputs help most at short leads, where error
+is lowest and rises with lead time (Fig 2). It does best in evenings and nights. Late morning (10 AM to 1 PM) is its weakest stretch (Fig 3).</p>
+
+<h2>Limitations and next steps</h2>
+<p>Trained on observed weather but run on forecasts, and the NWS check covers only 24 November days. Midday misses may come from rooftop solar, which is not an input
+(ISO-NE's solar estimate is available live). Holidays are handled weakly (Thanksgiving midday, Fig 6). Production's 24-hour-ahead fallback for yesterday's load
+costs about 0.4 MW. Grading-window results (Nov 30 to Dec 4) were not yet known when I wrote this.</p>
+
+<div class="links">
+<b>GitHub (fork, code and experiment log):</b> https://github.com/OPIM5512-lpv25002/energy-forecasting (folder <code>a11/</code>; production code in <code>cloud_function/forecast-24h/</code>)<br>
+<b>Colab (reproduces every number and figure):</b> https://colab.research.google.com/github/OPIM5512-lpv25002/energy-forecasting/blob/main/a11/A11_boosted_quantiles.ipynb
+</div>
+</div>
+
+<h2>Appendix: figures</h2>
+<div class="fig"><img src="../figures/report_fig1_folds.png"><div class="cap">Figure 1. CRPS and share of hours inside on the three chronological folds, with observed weather and with as-issued HRRR forecast weather (new model at its fold-rule widen of 1.75).</div></div>
+<div class="fig"><img src="../figures/report_fig2_3_replay.png"><div class="cap">Figures 2 and 3. Production-faithful NWS replay, Nov 6–29 2026: CRPS by hours ahead and by Connecticut hour of day (new model at widen 1.3).</div></div>
+<div class="fig"><img src="../figures/report_fig4_widen.png"><div class="cap">Figure 4. The new model's share of hours inside and CRPS as the range is widened, on the NWS replay, scored on live and on metered load.</div></div>
+<div class="fig"><img src="../figures/report_fig5_importance.png"><div class="cap">Figure 5. Permutation importance: how much worse CRPS gets when each input is shuffled (fold refit trained before Jul 2025, scored on 2025H2).</div></div>
+<div class="fig"><img src="../figures/report_fig6_week.png"><div class="cap">Figure 6. One replay week, 12 hours ahead: the new model's range and expected value against actual load. Thursday Nov 26 is Thanksgiving.</div></div>
+</body>
+</html>

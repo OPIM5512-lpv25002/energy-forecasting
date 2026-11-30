@@ -1,0 +1,45 @@
+{
+ "name": "final_ext_obs_c1",
+ "rows": 277463,
+ "fit_seconds": 107.8,
+ "bytes": 1481056,
+ "cfg": {
+  "lr": 0.05,
+  "iter": 300,
+  "leaves": 31,
+  "msl": 50
+ },
+ "features": [
+  "hour",
+  "day_of_week",
+  "month",
+  "is_weekend",
+  "is_holiday",
+  "temp_f",
+  "dewpoint_f",
+  "rel_humidity_pct",
+  "wind_speed_mph",
+  "cloud_cover_pct",
+  "load_yesterday_mw",
+  "lead_hours",
+  "load_last_mw",
+  "load_last_vs_yday",
+  "load_lastweek_mw",
+  "doy_sin",
+  "doy_cos",
+  "near_holiday"
+ ],
+ "train_weather": "obs",
+ "train_period": "2023-01-09 00:00:00+00:00 to 2026-10-16 03:00:00+00:00",
+ "validation": {
+  "folds": "chronological 2024H2, 2025H1, 2025H2 (expanding window), every hour x lead 1-24",
+  "fold_crps_mw_hrrr_asissued_weather_widen1.75": 86.6,
+  "fold_coverage_pct_hrrr": 80.6,
+  "fold_crps_mw_observed_weather": 79.1,
+  "baseline_tuned_qrf_fold_crps_hrrr": 91.5,
+  "baseline_starter_qrf_fold_crps_hrrr": 98.3,
+  "nws_replay_nov6_29_crps_live_load": 56.4,
+  "nws_replay_coverage_pct": 87.2,
+  "nws_replay_live_qrf_crps": 61.9
+ }
+}

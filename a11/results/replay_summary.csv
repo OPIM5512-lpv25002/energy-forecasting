@@ -1,0 +1,11 @@
+model,actual,n,crps,coverage,width,mae
+hgb_hrrr_c1,y_live,13620,60.5,83.4,363.1,90.1
+hgb_hrrr_c1_offset,y_live,13620,64.5,80.5,362.9,97.0
+hgb_obs_c1,y_live,13620,56.4,87.2,381.7,79.2
+hgb_obs_c1_offset,y_live,13620,59.4,84.1,382.0,83.2
+live_qrf_w1.1,y_live,13620,61.9,90.5,401.3,90.6
+hgb_hrrr_c1,y_metered,10188,45.5,90.9,339.3,63.7
+hgb_hrrr_c1_offset,y_metered,10188,46.6,90.9,339.8,65.9
+hgb_obs_c1,y_metered,10188,46.1,94.1,365.8,62.2
+hgb_obs_c1_offset,y_metered,10188,46.2,92.7,367.3,61.0
+live_qrf_w1.1,y_metered,10188,48.8,96.2,384.3,67.0
