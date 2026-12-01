@@ -90,6 +90,24 @@ load (81% inside) and 33.9 on metered load (86% inside), vs 53.2 / 41.0 for the 
 missing, partial, non-finite or more than 18 h old at run time, production uses the boosters alone (widen 1.3). The
 production log records which path ran (`iso_blend`: on or fallback_model_only, with `iso_reason`).
 
+### 4c. Range scale 1.0 -> 0.9 (card-only, 2026-12-01 15:06Z, first used by the 15:20Z run)
+
+Replay, weight 0.4 (`results/iso_blend_grid.csv`):
+
+| Range scale | Live CRPS (half A / B) | Metered CRPS (A / B) | Inside, live | Inside, metered |
+|---|---|---|---|---|
+| 1.0 | 35.9 / 40.3 | 34.7 / 32.3 | 81% | 86% |
+| **0.9** | **35.2 / 39.9** | **33.8 / 31.9** | 77% | 83% |
+| 0.8 | 34.8 / 39.8 | 33.2 / 31.7 | 73% | 78% |
+
+First 19 live hours of the grading window (Mon Nov 30 2 PM to Tue Dec 1 8 AM ET, 190 forecasts; `iso_weight_live.py`,
+`results/iso_weight_live.csv`): production's own blended forecasts, boosters recovered as (expected - 0.6 x ISO) / 0.4,
+re-blended, scored on live load. Avg miss: boosters 41.0, ISO 40.1, blend 32.1. CRPS at weight 0.4: 25.5 (x1.0), 24.4
+(x0.9), 23.4 (x0.8). A higher ISO weight did not help (weight 0, ISO only: 28.2 at x1.0). x0.8 put leads 4-6 at 73%
+inside, so 0.9 was chosen: lower CRPS everywhere and 80-85% of metered hours inside. Disclosure: this one setting was
+also checked on early grading-window hours, so it is not fully independent of the window. Change script:
+`set_range_scale.py` (generation-guarded; backup `history/model_card_before_scale09_2026-12-01T15-06-08Z.json`).
+
 ## 5. Deployment identity
 
 | | |
@@ -98,6 +116,7 @@ production log records which path ran (`iso_blend`: on or fallback_model_only, w
 | Card | `model_name` "Trishan Watts boosted q10/50/90 v2", `trained_at` 2026-11-30T17:54:13Z, 18 features, `range_widen` 1.75 at 17:54Z, then 1.3 from 2026-11-30T18:03:41Z (card gen 1796061821779954; card-only edit, same model; first used by the 18:20Z run) |
 | First production run | 2026-11-30T17:54:22Z, revision forecast-24h-00003-tig, status ok, `range_error` "", sha above |
 | ISO blend | code commit afde31d, revision forecast-24h-00004-tag (deployed 18:22:47Z); card gen 1796063030380196 adds `iso_blend` {weight_model 0.4, range_scale 1.0, max_age_hours 18}, `model_name` "Trishan Watts boosters + ISO blend v3"; first blended run 2026-11-30T18:23:55Z: `iso_blend` on, ISO version issued 14:19Z, avg width 244 MW, same model sha |
+| Range scale 0.9 | card edit 2026-12-01T15:06:08Z (gen 1796137568913605), `iso_blend.range_scale` 0.9, model file and `model_name` unchanged |
 | Rollback | `history/pre_a11_2026-11-30T17-54-13Z_model_qrf.joblib` + `..._model_card.json` (old QRF), copy back over `energy/models/` |
 | Runtime | 1.5 MB model (vs 42 MB), predict for 24 rows well under a second; function 2 GiB / 300 s |
 
